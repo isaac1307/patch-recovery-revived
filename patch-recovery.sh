@@ -195,40 +195,27 @@ hexpatch_recovery_image(){
     if ! apply_hex_patches "${recovery_binary}"; then
         fatal "Hex patching failed, cannot continue\n"
     fi
-	# Fix MT6765 (Galaxy A04e) fastbootd USB enumeration
-        local mtk_rc
-        mtk_rc=$(find "$(dirname "$BOOT_EDITOR")" -name "init.recovery.mt6765.rc"
-        | head -n 1)
-        if [ -n "$mtk_rc" ]; then
-            printf '%s\n' \
-                'on early-init' \
-                '    write /sys/module/musb_hdrc/parameters/kernel_init_done 1' \
-                '' \
-                'on init' \
-                '    setprop sys.usb.configfs 1' \
-                '    setprop sys.usb.ffs.aio_compat 1' \
-                '    setprop sys.usb.controller "musb-hdrc"' \
-                '' \
-                'on fs' \
-                '    write /sys/module/musb_hdrc/parameters/kernel_init_done 1' \
-                '    setprop sys.usb.controller "musb-hdrc"' \
-                '' \
-                'on post-fs' \
-                '    write /config/usb_gadget/g1/bcdUSB 0x0200' \
-                '    write /config/usb_gadget/g1/configs/b.1/MaxPower 500' \
-                '    symlink /dev/block/sda /dev/block/mmcblk0boot0' \
-                '    symlink /dev/block/sdb /dev/block/mmcblk0boot1' \
-                '    symlink /dev/block/mmcblk0boot0
-                /dev/block/platform/bootdevice/by-name/preloader_a' \
-                '    symlink /dev/block/mmcblk0boot1
-                /dev/block/platform/bootdevice/by-name/preloader_b' \
-                '    exec u:r:update_engine:s0 root root --
-                /system/bin/mtk_plpath_utils' \
-                > "$mtk_rc"
-            info "[INFO]" "Patched init.recovery.mt6765.rc for MT6765 fastbootd
-            USB\n"
-        fi
-
+ D=$(dirname "$BOOT_EDITOR")
+        R=$(find "$D" -name "init.recovery.mt6765.rc")
+        if [ -n "$R" ]; then
+          sed -i '/start adbd/d;/cmode/d' "$R"
+          P="/sys/module/musb_hdrc/parameters"
+          K="$P/kernel_init_done"
+          G="/config/usb_gadget/g1"
+          {
+            echo "on early-init"
+            echo "  write $K 1"
+            echo "on init"
+            echo '  setprop sys.usb.controller "musb-hdrc"'
+            echo "on fs"
+            echo "  write $K 1"
+            echo '  setprop sys.usb.controller "musb-hdrc"'
+            echo "on post-fs"
+            echo "  write $G/bcdUSB 0x0200"
+            echo "  write $G/configs/b.1/MaxPower 500"
+            cat "$R"
+          } > "$R.tmp" && mv "$R.tmp" "$R"
+        fi	
 }
 
 # Repack the fastbootd patched recovery image
